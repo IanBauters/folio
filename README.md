@@ -1,6 +1,17 @@
 # Folio • Synology
 
-A bilingual sheet music library for teachers. Install from GitHub with **DSM Task Scheduler**. The home pilot uses the public `develop` image. Install Container Manager and sign in to the Tailscale package on DSM first. Use an authorized private tailnet. You can do the entire installation in DSM.
+A bilingual sheet music library for home and school. Install from GitHub with **DSM Task Scheduler**. The home pilot uses the public `develop` image. Install Container Manager and sign in to the Tailscale package on DSM first. Use an authorized private tailnet. You can do the entire installation in DSM.
+
+## Choose Home or School
+
+| Mode | Installation setting | What you see |
+|---|---|---|
+| Home · Thuis | `FOLIO_MODE=home` | Personal collection. No grades in the filters, search results, details or upload form. |
+| School · School | `FOLIO_MODE=school` | Conservatorium Kortrijk branding, grade filters and grade selection for each part. |
+
+**Already running Folio?** After Watchtower installs the update, refresh Folio and choose **Super admin → Bibliotheekmodus → Thuis → Opslaan** or **Super admin → Library mode → Home → Save**. This changes the whole library on that NAS. Refresh any other open tabs. The setting persists in the catalogue and takes precedence over the installation default. Switch back to School to see saved grades again. Both modes keep the same accounts, ownership rules and instrument permissions.
+
+The task below starts in Home mode. For the conservatory change `export FOLIO_MODE=home` to `export FOLIO_MODE=school`. Choose the update channel separately. The Docker image defaults to school for existing installations without a setting. Compose reads FOLIO_MODE from .env. Custom image builds can set `--build-arg FOLIO_MODE=home` if no runtime setting is supplied.
 
 ## Install once using Task Scheduler
 
@@ -13,11 +24,12 @@ A bilingual sheet music library for teachers. Install from GitHub with **DSM Tas
 set -eu
 export ADMIN_PASSWORD='CHANGE_ME'
 export FOLIO_TAG=develop
+export FOLIO_MODE=home
 export FOLIO_ACCESS=tailscale
 file=$(mktemp)
 trap 'rm -f "$file"' EXIT
-curl -fsSL --retry 3 'https://raw.githubusercontent.com/IanBauters/folio/f5628fa485777baea24191e7c63d6928da10339c/synology/install.sh' -o "$file"
-echo "d33c1ca5564b5528390c4dc6c6770cde44d42732932a60dbb9f19c63c71000ce  $file" | sha256sum -c -
+curl -fsSL --retry 3 'https://raw.githubusercontent.com/IanBauters/folio/95d64f4b03360f503a940316adc4c1ff12dc8d1c/synology/install.sh' -o "$file"
+echo "02b5e4558e3d5b3ef112a9d85e149e46e302cbfe78336590d3ebba2d9c6e56f2  $file" | sha256sum -c -
 sh "$file"
 ```
 
@@ -46,13 +58,13 @@ The task uses [Tailscale Serve TCP forwarding](https://tailscale.com/docs/refere
 
 ## For teachers • Voor leerkrachten
 
-Je ziet meteen de partituren voor jouw instrumenten. Kies eventueel een graad. Kies **Ook met** voor samenspel. Klik op **Bekijk partituur** om te lezen of op **Download PDF** om te bewaren. Het hartje bewaart een favoriet in deze browser. Klik op je naam om af te melden.
+Je ziet meteen de partituren voor jouw instrumenten. In schoolmodus kun je een graad kiezen. Kies **Ook met** voor samenspel. Klik op **Bekijk partituur** om te lezen of op **Download PDF** om te bewaren. Het hartje bewaart een favoriet in deze browser. Klik op je naam om af te melden.
 
-Your library already shows your instruments. Choose a grade or use **Also with** to find a duet. Select **View score** to read, or **Download PDF** to save. Hearts save favourites in this browser. Select your username to sign out.
+Your library already shows your instruments. In School mode, choose a grade or use **Also with** to find a duet. Select **View score** to read, or **Download PDF** to save. Hearts save favourites in this browser. Select your username to sign out.
 
 ## Eigendom en archief • Ownership & archive
 
-Only the super admin can manage ownership. Select School or one teacher when uploading. Ownership covers one arrangement and all its PDFs, editable scores and recordings. Keep material with different owners in separate arrangements. Instrument assignments still determine which active arrangements a teacher sees.
+Only the super admin can manage ownership. Select School or one teacher when uploading. Home preselects Personal collection for new uploads. Ownership covers one arrangement and all its PDFs, editable scores and recordings. Keep material with different owners in separate arrangements. Instrument assignments still determine which active arrangements a teacher sees.
 
 **First update:** Existing scores stay active under **Niet toegewezen / Unassigned**. Open **Eigendom en archief / Ownership & archive**, select existing titles and use **Eigenaar wijzigen / Change owner** to assign them in batches. Complete this before processing departures. Back up the entire catalogue first.
 

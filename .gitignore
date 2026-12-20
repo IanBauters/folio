@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+data/
+demo-data/
+config.json
+.docker/
+.DS_Store
+*.db*
+*.zip

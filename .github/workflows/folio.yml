@@ -58,12 +58,12 @@ jobs:
           docker pull nickfedor/watchtower:1.25.1
           trap 'docker logs folio-test || true; docker rm -f folio-test || true' EXIT
           docker run -d --name folio-test -v folio-check:/data -p 127.0.0.1:8095:8095 -e ADMIN_PASSWORD="$(openssl rand -hex 24)" folio:check
-          curl -fsS --retry 8 --retry-connrefused --retry-delay 2 http://127.0.0.1:8095/me | grep -q '"demo": false'
+          curl -fsS --retry 20 --retry-all-errors --max-time 5 --retry-delay 2 http://127.0.0.1:8095/me | grep -q '"demo": false'
           docker exec folio-test test -w /data/catalog.db
           docker exec folio-test touch /data/marker
           docker rm -f folio-test
           docker run -d --name folio-test -v folio-check:/data -p 127.0.0.1:8095:8095 -e ADMIN_PASSWORD="$(openssl rand -hex 24)" folio:check
-          curl -fsS --retry 8 --retry-connrefused --retry-delay 2 http://127.0.0.1:8095/ | grep -q Folio
+          curl -fsS --retry 20 --retry-all-errors --max-time 5 --retry-delay 2 http://127.0.0.1:8095/ | grep -q Folio
           docker exec folio-test test -f /data/marker
       - name: Push image
         run: |

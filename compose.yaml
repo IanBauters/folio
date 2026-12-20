@@ -1,0 +1,14 @@
+services:
+  folio:
+    image: ghcr.io/ianbauters/folio:${FOLIO_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8095:8095"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+    volumes:
+      - catalogue:/data
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+volumes:
+  catalogue:

@@ -1,0 +1,4 @@
+# Rename to .env in the same folder as compose.yaml. Fill in the password.
+ADMIN_PASSWORD=
+# Home NAS: develop. Conservatory NAS: latest after the first stable release.
+FOLIO_TAG=latest

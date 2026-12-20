@@ -1,0 +1,80 @@
+name: Folio image
+'on':
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: folio-${{ github.event_name == 'release' && 'stable' || github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 test_access.py
+          node --check public/app.js
+          node --check public/samples.js
+          export ADMIN_PASSWORD=validation-only
+          docker compose -f compose.yaml config -q
+          docker compose -f synology/with-watchtower.yaml config -q
+          docker compose -f compose.build.yaml config -q
+  publish:
+    needs: verify
+    if: github.repository == 'IanBauters/folio' && ((github.event_name == 'release' && !github.event.release.prerelease) || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/ianbauters/folio
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build home image or select the tested commit for release
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a tag like v0.1.0"; exit 1; }
+            docker pull "$IMAGE:sha-$GITHUB_SHA"
+            docker tag "$IMAGE:sha-$GITHUB_SHA" folio:check
+          else
+            docker build --pull --platform linux/amd64 --label org.opencontainers.image.source=https://github.com/IanBauters/folio --label org.opencontainers.image.revision="$GITHUB_SHA" -t folio:check .
+          fi
+      - name: Check startup, persistent storage and Watchtower image availability
+        run: |
+          docker pull nickfedor/watchtower:1.25.1
+          trap 'docker logs folio-test || true; docker rm -f folio-test || true' EXIT
+          docker run -d --name folio-test -v folio-check:/data -p 127.0.0.1:8095:8095 -e ADMIN_PASSWORD="$(openssl rand -hex 24)" folio:check
+          curl -fsS --retry 8 --retry-connrefused --retry-delay 2 http://127.0.0.1:8095/me | grep -q '"demo": false'
+          docker exec folio-test test -w /data/catalog.db
+          docker exec folio-test touch /data/marker
+          docker rm -f folio-test
+          docker run -d --name folio-test -v folio-check:/data -p 127.0.0.1:8095:8095 -e ADMIN_PASSWORD="$(openssl rand -hex 24)" folio:check
+          curl -fsS --retry 8 --retry-connrefused --retry-delay 2 http://127.0.0.1:8095/ | grep -q Folio
+          docker exec folio-test test -f /data/marker
+      - name: Push image
+        run: |
+          publish_tag() {
+            docker tag folio:check "$IMAGE:$1"
+            docker push "$IMAGE:$1"
+          }
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            publish_tag "$GITHUB_REF_NAME"
+            publish_tag latest
+          else
+            publish_tag "sha-$GITHUB_SHA"
+            publish_tag develop
+          fi

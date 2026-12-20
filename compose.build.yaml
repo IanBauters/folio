@@ -1,0 +1,12 @@
+services:
+  folio:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8095:8095"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set admin password}
+    volumes:
+      - catalogue:/data
+volumes:
+  catalogue:

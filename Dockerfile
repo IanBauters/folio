@@ -3,6 +3,8 @@ RUN pip install --no-cache-dir gunicorn && mkdir /data && chown 10001 /data
 WORKDIR /app
 COPY app.py .
 COPY public public
+ARG FOLIO_MODE=school
+ENV FOLIO_MODE=${FOLIO_MODE}
 ENV DATA=/data HOME=/tmp
 USER 10001
 CMD ["gunicorn","--threads","4","--timeout","90","-b","0.0.0.0:8095","app:application"]

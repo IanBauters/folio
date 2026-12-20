@@ -4,11 +4,19 @@ from wsgiref.util import FileWrapper
 from urllib.parse import quote
 D=Path(os.getenv('DATA','data'));D.mkdir(exist_ok=True)
 demo=os.getenv('DEMO')=='1'
+default_mode=os.getenv('FOLIO_MODE','school')
+if default_mode not in ('home','school'):raise ValueError('FOLIO_MODE must be home or school')
+
+def library_mode(c):
+ row=c.execute("select value from preferences where key='mode'").fetchone()
+ return row[0] if row else default_mode
+
 def db():
  c=sqlite3.connect(D/'catalog.db')
  c.execute('pragma journal_mode=WAL')
  c.executescript('create table if not exists teachers(name text primary key,salt blob,digest blob,instruments text);create table if not exists scores(id integer primary key,info text); create table if not exists files(id integer primary key,score integer,name text,mime text);create table if not exists sessions(token text primary key,user text,expires real);')
  c.executescript("""
+ create table if not exists preferences(key text primary key,value text not null);
  create table if not exists ownership(score integer primary key,owner text,hidden integer,revision integer default 0);
  create table if not exists departed(name text primary key);
  create table if not exists retired(kind text primary key,high integer);
@@ -133,12 +141,17 @@ def application(e,start):
   u=row and row[0]
   scope=None if u=='admin' else (['Piano'] if demo and u=='teacher' else json.loads((c.execute('select instruments from teachers where name=?',(u,)).fetchone() or ['[]'])[0]))
   def allowed(a):return scope is None or any(x[0].strip().casefold() in [y.casefold() for y in scope] for x in a['parts'])
-  if p=='/me':return reply(dict(user=u,demo=demo,scope=scope))
+  if p=='/me':return reply(dict(user=u,demo=demo,scope=scope,mode=library_mode(c)))
   if not row:return fail('401 Unauthorized')
   if post and p=='/logout':
    with c:c.execute('delete from sessions where token=?',(token,))
    return reply(True)
   if post and row[0]!='admin':return fail('403 Forbidden')
+  if post and p=='/mode':
+   value=json.loads(body(128))['mode']
+   if value not in ('home','school'):return fail()
+   with c:c.execute("insert or replace into preferences values('mode',?)",(value,))
+   return reply(True)
   if p=='/inventory':
    if u!='admin':return fail('403 Forbidden')
    if post:

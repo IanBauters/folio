@@ -7,7 +7,9 @@ test -z "$(docker ps -aq --filter name=folio)"
 ! docker volume inspect folio_catalogue >/dev/null 2>&1 || exit 1
 export ADMIN_PASSWORD=$(openssl rand -hex 24)
 script=synology/install.sh
+if FOLIO_MODE=invalid sh "$script"; then exit 1; fi
 sh "$script"
+docker exec folio printenv FOLIO_MODE | grep -qx school
 docker exec folio touch /data/marker
 before=$(docker inspect -f '{{.Id}}' folio)
 sh "$script"
@@ -35,9 +37,10 @@ esac
 CLI
 chmod +x "$fake/tailscale"
 sed "s|^PATH=|PATH=$fake:|" "$script" > "$fake/run"
-export FOLIO_ACCESS=tailscale
+export FOLIO_ACCESS=tailscale FOLIO_MODE=home
 sh "$fake/run"
 sh "$fake/run"
+docker exec folio printenv FOLIO_MODE | grep -qx home
 test "$(docker port folio 8095/tcp)" = 127.0.0.1:8095
 curl -fsS -H 'X-Folio: 1' -d "{\"user\":\"admin\",\"password\":\"$ADMIN_PASSWORD\"}" -c "$fake/cookie" http://127.0.0.1:8095/login
 curl -fsS -b "$fake/cookie" http://127.0.0.1:8095/scores

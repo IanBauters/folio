@@ -2,3 +2,5 @@
 ADMIN_PASSWORD=
 # Home NAS: develop. Conservatory NAS: latest after the first stable release.
 FOLIO_TAG=latest
+# Use home to hide grades or school to display them.
+FOLIO_MODE=school

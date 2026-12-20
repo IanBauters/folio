@@ -5,6 +5,7 @@ services:
     ports:
       - "127.0.0.1:8095:8095"
     environment:
+      FOLIO_MODE: ${FOLIO_MODE:-school}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
     volumes:
       - catalogue:/data

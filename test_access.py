@@ -87,3 +87,12 @@ call('upload/5','replacement file',admin)
 assert call('file/7',cookie=other)=='replacement file'
 call('file/6',cookie=other,status=404)
 print('Legacy ownership, departure, restoration, confirmation and deletion checks passed')
+assert call('me',cookie=admin)['mode']=='school'
+call('mode',dict(mode='home'),other,403)
+call('mode',dict(mode='invalid'),admin,400)
+call('mode',dict(mode='home'),admin)
+assert call('me',cookie=other)['mode']=='home'
+assert visible(other)==[5,1]
+call('mode',dict(mode='school'),admin)
+assert call('me',cookie=other)['mode']=='school'
+print('Mode persistence and permissions passed')

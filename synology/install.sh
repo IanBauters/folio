@@ -8,6 +8,9 @@ TAG=${FOLIO_TAG:-develop}
 fail() { echo "Folio: $*" >&2; exit 1; }
 command -v docker >/dev/null || fail "Install and start Container Manager."
 docker info >/dev/null || fail "Run as root with Container Manager running."
+FOLIO_MODE=${FOLIO_MODE:-school}
+case "$FOLIO_MODE" in home|school) ;; *) fail "Use FOLIO_MODE=home or school." ;; esac
+export FOLIO_MODE
 ACCESS=${FOLIO_ACCESS:-loopback}
 LOCAL_HTTP=0
 case "$ACCESS" in
@@ -44,7 +47,7 @@ if docker container inspect folio >/dev/null 2>&1; then
     docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' folio | grep -qx 'LOCAL_HTTP=1' || fail "Existing HTTPS installation unchanged. Follow migration notes in README."
   fi
   [ "$(docker inspect -f '{{.State.Running}}' folio)" = true ] || docker start folio
-  echo "Existing Folio retained. Password unchanged."
+  echo "Existing Folio retained. Password unchanged. Change library mode in Super admin."
 else
   [ "${#ADMIN_PASSWORD}" -ge 20 ] || fail "Set a password of at least 20 characters."
   if printf '%s\n' "$ALL" | grep -qi 'ghcr.io/ianbauters/folio'; then
@@ -59,7 +62,7 @@ else
   if [ -n "$SCOPE" ]; then set -- --label "$WT.scope=$SCOPE"; fi
   export ADMIN_PASSWORD
   docker run -d --name folio --restart unless-stopped \
-    -p 127.0.0.1:8095:8095 -v folio_catalogue:/data -e ADMIN_PASSWORD -e LOCAL_HTTP="$LOCAL_HTTP" \
+    -p 127.0.0.1:8095:8095 -v folio_catalogue:/data -e ADMIN_PASSWORD -e FOLIO_MODE -e LOCAL_HTTP="$LOCAL_HTTP" \
     --label "$LABEL=scheduler" --label "$WT.enable=true" "$@" "$IMAGE"
   unset ADMIN_PASSWORD
 fi

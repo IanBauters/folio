@@ -1,6 +1,6 @@
 # Folio • Synology
 
-A bilingual sheet music library for teachers. Install from GitHub with **DSM Task Scheduler**. The home pilot uses the public `develop` image. Container Manager must be installed and running. You can do the entire installation in DSM.
+A bilingual sheet music library for teachers. Install from GitHub with **DSM Task Scheduler**. The home pilot uses the public `develop` image. Install Container Manager and sign in to the Tailscale package on DSM first. Use an authorized private tailnet. You can do the entire installation in DSM.
 
 ## Install once using Task Scheduler
 
@@ -13,10 +13,11 @@ A bilingual sheet music library for teachers. Install from GitHub with **DSM Tas
 set -eu
 export ADMIN_PASSWORD='CHANGE_ME'
 export FOLIO_TAG=develop
+export FOLIO_ACCESS=tailscale
 file=$(mktemp)
 trap 'rm -f "$file"' EXIT
-curl -fsSL --retry 3 'https://raw.githubusercontent.com/IanBauters/folio/a464e6ff9f466da1bf6ea3eae7029ae90e63d547/synology/install.sh' -o "$file"
-echo "a286c0741000586c4f402c8280b763f9fa84bb8cd61283d26dfde73c3a1ae9c7  $file" | sha256sum -c -
+curl -fsSL --retry 3 'https://raw.githubusercontent.com/IanBauters/folio/f5628fa485777baea24191e7c63d6928da10339c/synology/install.sh' -o "$file"
+echo "d33c1ca5564b5528390c4dc6c6770cde44d42732932a60dbb9f19c63c71000ce  $file" | sha256sum -c -
 sh "$file"
 ```
 
@@ -31,15 +32,13 @@ sh "$file"
 
 ## Open Folio
 
-In **Control Panel → Login Portal → Advanced → Reverse Proxy**, create a rule on the NAS. Choose a hostname that resolves to your NAS on your network and has a valid certificate. Keep the service on the staff network.
+With Tailscale connected, open the URL printed by the task, such as **http://100.101.102.103:8095**. Substitute the NAS Tailscale IPv4 address. Bookmark this link on each approved device. No DSM reverse proxy, browser certificate or inbound router port is required.
 
-| Setting | Source | Destination |
-|---|---|---|
-| Protocol | HTTPS | HTTP |
-| Hostname | Your Folio hostname | 127.0.0.1 |
-| Port | 443 | 8095 |
+The task uses [Tailscale Serve TCP forwarding](https://tailscale.com/docs/reference/tailscale-cli/serve) in the background. Docker listens on NAS loopback only. HTTP login cookies use LOCAL_HTTP=1 because the encrypted connection between devices is provided by Tailscale. Never expose this HTTP configuration through Funnel, a public port, or an unrestricted LAN listener. If Serve asks for approval, contact the tailnet administrator. To remove this one forwarding rule, run `/var/packages/Tailscale/target/bin/tailscale serve --tcp=8095 off` in a one-time root task.
 
-Open the HTTPS address in your browser. The login cookie requires HTTPS. Allow uploads up to 150 MB per file at the proxy.
+**School use:** Obtain IT approval and use a school-managed network. Limit teacher access to the Folio host on TCP 8095. Review broader existing grants and ACLs before adding users. The network policy controls reachability. Folio accounts control instruments and downloads. Remove access in both places when someone leaves.
+
+**Previous installations:** Watchtower updates images only. An existing HTTPS-only scheduler installation will be left unchanged. For an older installation, back up the catalogue first. The Folio container needs LOCAL_HTTP=1 with the same loopback port and /data volume. Only after changing the environment and restarting Folio, rerun the task to configure Tailscale. Never delete the catalogue volume. For a new installation behind an existing HTTPS gateway, use FOLIO_ACCESS=loopback instead.
 
 1. Sign in as admin. In Leerkrachten / Teachers choose Nieuwe leerkracht / New teacher. Give each teacher a unique username, password of 12 or more characters and one or more instruments. Save. Changing assignments ends that teacher's existing sessions. Clear all instruments to remove catalogue access. The names admin and teacher are reserved.
 2. Under Toevoegen / Upload select files together. Include a PDF for easy viewing. Check the title, composer, instruments and levels. For one piano with four hands add two Piano parts, both marked four hands. For each recording add MP3, WAV, FLAC or M4A. A MusicXML or MXL file up to 12 MB can suggest metadata. Review suggestions before saving. For PDF alone, enter details manually. Select an existing score and choose Bewerken / Edit to attach more files or correct the grades.

@@ -35,7 +35,7 @@ const groups=[t('Solo','Solo'),t('2 handen','2 hands'),t('4 handen','4 hands'),t
 function render(){
  head.innerHTML=brand+'<nav><button class="'+(!only?'active':'')+'" onclick="only=false;reset()">'+icon('library')+t('Bibliotheek','Library')+'</button><button class="'+(only?'active':'')+'" onclick="only=true;reset()">'+icon('heart')+t('Favorieten','Favourites')+'</button>'+(admin?'<button onclick="teachers()">'+icon('people')+t('Leerkrachten','Teachers')+'</button>':'')+'</nav><div class="tools">'+(admin?'<button class="primary" aria-label="Upload" onclick="edit()">'+icon('plus')+t('Toevoegen','Upload')+'</button>':'')+language+'<button class="profile" onclick="account()" aria-label="Account"><div class="avatar">'+icon('user')+'</div><span>'+(admin?'Super admin':esc(me.user=='teacher'?t('Leerkracht','Teacher'):me.user))+'</span>'+icon('down')+'</button></div>'
  const names=[...new Set(items.flatMap(s=>s.parts.map(x=>x[0])))]
- main.innerHTML='<section class="hero">'+art+'<h1>'+ (only?t('Mijn favorieten','My favourites'):(admin?t('Partituren','Sheet music'):t('Mijn partituren','My sheet music')))+'</h1><div class="search">'+icon('search')+'<input type="search" value="'+esc(q)+'" oninput="q=this.value;results()" placeholder="'+t('Zoek op titel, componist of instrument…','Search by title, composer or instrument…')+'"></div></section><div class="filters">'+(admin||me.scope.length>1?pick('note','Instrument',admin?names:me.scope,inst,'inst'):'')+pick('level',t('Graad','Grade'),levels,grade,'grade')+pick('people',t('Bezetting','Ensemble type'),groups.filter((x,i)=>admin||me.scope.includes('Piano')||![1,2].includes(i)),group,'group')+(!admin&&names.some(x=>!me.scope.includes(x))?pick('note',t('Ook met','Also with'),names.filter(x=>me.scope.length>1||!me.scope.includes(x)),partner,'partner'):'')+(admin?pick('file',t('Bestandstype','File type'),['PDF','MusicXML','Audio','MuseScore','Dorico'],format,'format'):'')+'<button class="muted" id="clear" onclick="reset()">'+t('Wis filters','Clear filters')+'</button></div><div class="row"><h2 id="count"></h2><button class="right muted" onclick="sort=!sort;render()">'+icon('sort')+(sort?'A–Z':t('Recentste','Newest'))+'</button><div class="switch">'+['grid','list'].map(k=>'<button aria-label="'+k+'" class="'+(layout==k?'active':'')+'" onclick="localStorage.layout=layout=\''+k+'\';render()">'+icon(k)+'</button>').join('')+'</div></div><div id="cards" class="grid '+layout+'"></div>'
+ main.innerHTML='<section class="hero">'+art+'<h1>'+ (only?t('Mijn favorieten','My favourites'):(admin?t('Partituren','Sheet music'):t('Mijn partituren','My sheet music')))+'</h1><div class="search">'+icon('search')+'<input type="search" value="'+esc(q)+'" oninput="q=this.value;results()" placeholder="'+t('Zoek op titel, componist of instrument…','Search by title, composer or instrument…')+'"></div></section><div class="filters">'+(admin||me.scope.length>1?pick('note','Instrument',admin?names:me.scope,inst,'inst'):'')+pick('level',t('Graad','Grade'),levels,grade,'grade')+pick('people',t('Bezetting','Ensemble type'),groups.filter((x,i)=>admin||me.scope.includes('Piano')||![1,2].includes(i)),group,'group')+(!admin&&names.some(x=>!me.scope.includes(x))?pick('note',t('Ook met','Also with'),names.filter(x=>me.scope.length>1||!me.scope.includes(x)),partner,'partner'):'')+(admin?pick('file',t('Bestandstype','File type'),['PDF','MusicXML','Audio','MuseScore','Dorico'],format,'format'):'')+(admin?'<button class="ghost" onclick="ownership()">'+icon('people')+t('Eigendom en archief','Ownership & archive')+'</button>':'')+'<button class="muted" id="clear"  onclick="reset()">'+t('Wis filters','Clear filters')+'</button></div><div class="row"><h2 id="count"></h2><button class="right muted" onclick="sort=!sort;render()">'+icon('sort')+(sort?'A–Z':t('Recentste','Newest'))+'</button><div class="switch">'+['grid','list'].map(k=>'<button aria-label="'+k+'" class="'+(layout==k?'active':'')+'" onclick="localStorage.layout=layout=\''+k+'\';render()">'+icon(k)+'</button>').join('')+'</div></div><div id="cards" class="grid '+layout+'"></div>'
  results()
 }
 const kind=f=>f[2].startsWith('audio')?'Audio':({pdf:'PDF',mscz:'MuseScore',dorico:'Dorico'}[f[1].split('.').pop().toLowerCase()]||'MusicXML')
@@ -70,9 +70,14 @@ function part([n='Piano',g='',h='']=[]){
  a.onchange=()=>{d.disabled=a.value!='Piano';if(d.disabled)d.value=''};a.onchange()
  $('#parts').append(div)
 }
-function edit(id=0){
+async function edit(id=0){
+ let [accounts,inventory]=await Promise.all([api('teachers'),api('inventory')])
+ let record=inventory.rows.find(x=>x.id===id)
+ if(id&&!record||record?.hidden){await refresh();render();return}
+ let owner=record?.owner??null
+
  let s=find(id)||{title:'',author:'',parts:[['Piano','','2']]}
- popup('<h2>'+t('Partituur','Score')+'</h2><form><label>'+t('Bestanden toevoegen','Attach files')+'<input type="file" id="files" multiple accept=".mp3,.wav,.flac,.m4a,.pdf,.mxl,.musicxml,.xml,.dorico,.mscz"></label><small>PDF · MusicXML · MuseScore · Dorico · Audio (150 MB)</small><label>'+t('Titel','Title')+'<input id="title" required maxlength="200" value="'+esc(s.title)+'"></label><label>'+t('Componist','Composer')+'<input id="author" value="'+esc(s.author)+'"></label><b>'+t('Instrument · graad · handen per piano','Instrument · grade · hands per piano')+'</b><div class="stack" id="parts"></div><button class="ghost" type="button" onclick="part()">'+icon('plus')+t('Partij toevoegen','Add part')+'</button><small id="msg"></small><button class="primary" id="save">'+t('Opslaan','Save')+'</button></form>')
+ popup('<h2>'+t('Partituur','Score')+'</h2><form><label>'+t('Eigenaar van de partituur en alle bestanden','Owner of this score and all files')+'<select id="owner" required>'+ownerOptions(accounts,inventory.blocked,owner)+'</select></label><label>'+t('Bestanden toevoegen','Attach files')+'<input type="file" id="files" multiple accept=".mp3,.wav,.flac,.m4a,.pdf,.mxl,.musicxml,.xml,.dorico,.mscz"></label><small>PDF · MusicXML · MuseScore · Dorico · Audio (150 MB)</small><label>'+t('Titel','Title')+'<input id="title" required maxlength="200" value="'+esc(s.title)+'"></label><label>'+t('Componist','Composer')+'<input id="author" value="'+esc(s.author)+'"></label><b>'+t('Instrument · graad · handen per piano','Instrument · grade · hands per piano')+'</b><div class="stack" id="parts"></div><button class="ghost" type="button" onclick="part()">'+icon('plus')+t('Partij toevoegen','Add part')+'</button><small id="msg"></small><button class="primary" id="save">'+t('Opslaan','Save')+'</button></form>')
  s.parts.forEach(part)
  $('#files').onchange=async e=>{
  let f=[...e.target.files].find(x=>/\.(mxl|musicxml|xml)$/i.test(x.name))
@@ -93,7 +98,7 @@ function edit(id=0){
  if(!parts.length||(!id&&!files.length)||files.some(f=>!f.size||f.size>150000000||!(/\.(pdf|mp3|wav|flac|m4a|xml|musicxml|mxl|dorico|mscz)$/i.test(f.name))))return $('#msg').textContent=t('Controleer bestanden en partijen.','Check files and parts.')
  $('#save').disabled=true
  try{
- id=await api('save',{id,title:$('#title').value,author:$('#author').value,parts})
+ id=await api('save',{id,owner:$('#owner').value.slice(1),revision:record?.revision,title:$('#title').value,author:$('#author').value,parts})
  for(let f of files){$('#msg').textContent=f.name;await api('upload/'+id,f,{'X-Name':encodeURIComponent(f.name)})}
  await refresh();modal.close();only=false;reset()
  }catch{$('#msg').textContent=t('Opslaan mislukt. Controleer reeds opgeslagen bestanden.','Save failed. Check for partially saved files.');$('#save').disabled=false}
@@ -103,9 +108,83 @@ async function teachers(name=''){
  let data=await api('teachers'),ins=data[name]||[]
  let all=[...new Set([...names(),...items.filter(s=>s.id>0).flatMap(s=>s.parts.map(p=>p[0])),...ins])]
  popup('<h2>'+t('Leerkrachten','Teachers')+'</h2><form><select id="who"><option value="">'+t('Nieuwe leerkracht','New teacher')+'</option>'+options(Object.keys(data),name)+'</select><label>'+t('Gebruikersnaam','Username')+'<input id="uname" required '+(name?'readonly':'')+' value="'+esc(name)+'"></label><label>'+t('Wachtwoord','Password')+(name?t(' (leeg laten om te behouden)',' (leave blank to keep)'):'')+'<input id="pass" type="password" autocomplete="new-password" minlength="12" placeholder="12+" '+(name?'':'required')+'></label><b>'+t('Instrumenten','Instruments')+'</b><small>'+t('Een overeenkomst volstaat. Zonder instrumenten is de bibliotheek leeg.','Any match grants access. No instruments means an empty library.')+'</small><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:32vh;overflow:auto">'+all.map(k=>'<label class="row" style="padding:6px"><input type="checkbox" value="'+esc(k)+'" '+(ins.includes(k)?'checked':'')+'>'+esc(tr(k))+'</label>').join('')+'</div><small id="msg"></small><button class="primary">'+t('Opslaan','Save')+'</button></form>')
+ if(name){
+  const btn=document.createElement('button')
+  btn.type='button';btn.className='ghost';btn.textContent=t('Eigendom en vertrek beheren','Manage ownership and departure')
+  btn.onclick=()=>ownership(name)
+  $('#who').after(btn)
+ }
  $('#who').onchange=e=>teachers(e.target.value)
  $('dialog form').onsubmit=async e=>{e.preventDefault();let user=$('#uname').value.trim()
  if(!name&&Object.hasOwn(data,user))return $('#msg').textContent=t('Naam bestaat al.','Name already exists.')
  try{await api('teachers',{name:user,password:$('#pass').value,instruments:[...document.querySelectorAll('dialog input:checked')].map(x=>x.value)});modal.close()}catch{$('#msg').textContent=t('Controleer naam en wachtwoord.','Check name and password.')}}
 }
 init()
+
+function ownerLabel(name){
+ return name===null?t('Niet toegewezen','Unassigned'):name===''?t('School','School'):name
+}
+function ownerOptions(accounts,blocked,owner){
+ return '<option value="" disabled '+(owner===null?'selected':'')+'>'+t('Kies een eigenaar','Choose an owner')+'</option>'+
+ ['',...Object.keys(accounts).filter(n=>!blocked.includes(n))].map(n=>'<option value=":'+esc(n)+'" '+(owner===n?'selected':'')+'>'+esc(ownerLabel(n))+'</option>').join('')
+}
+async function ownership(owner=null,archived=false,notice=''){
+ const [accounts,data]=await Promise.all([api('teachers'),api('inventory')])
+ const names=[null,'',...Object.keys(accounts)]
+ const left=data.blocked.includes(owner)
+ const mine=data.rows.filter(s=>s.owner===owner)
+ const active=mine.filter(s=>!s.hidden)
+ const rows=mine.filter(s=>Boolean(s.hidden)===archived)
+ const action=(key,title,style='ghost')=>'<button type="button" class="'+style+'" data-operation="'+key+'">'+title+'</button>'
+ const options=names.map((n,i)=>'<option value="'+i+'" '+(n===owner?'selected':'')+'>'+esc(ownerLabel(n))+(data.blocked.includes(n)?t(' (vertrokken)',' (departed)'):'')+' · '+data.rows.filter(s=>s.owner===n).length+'</option>').join('')
+ const line=(r,i,check)=>'<label class="owned">'+(check?'<input type="checkbox" value="'+i+'">':'')+'<span><b>'+esc(r.title)+'</b> '+esc(r.author)+'<br><small>'+r.files+t(' bestanden',' files')+(r.hidden?' · '+t('Uitgeschakeld op ','Disabled on ')+new Date(r.hidden*1000).toLocaleDateString(en?'en-GB':'nl-BE'):'')+'</small></span></label>'
+ popup('<h2>'+t('Eigendom en archief','Ownership & archive')+'</h2><div class="stack">'+
+ (notice?'<div role="status">'+esc(notice)+'</div>':'')+
+ (data.pending? action('cleanup',t('Bestanden opnieuw wissen','Retry file cleanup')+' ('+data.pending+')','ghost danger'):'')+
+ '<label>'+t('Eigenaar','Owner')+'<select id="ownedBy">'+options+'</select></label>'+
+ (owner?left?action('return',t('Account opnieuw activeren','Reactivate account')):action('depart',t('Leerkracht vertrekt','Teacher leaving')):'')+
+ '<div class="row">'+action('active',t('Actief','Active')+' ('+active.length+')',archived?'ghost':'primary')+action('archive',t('Uitgeschakeld','Disabled')+' ('+(mine.length-active.length)+')',archived?'primary':'ghost')+'</div>'+
+ (rows.length?'<label class="row"><input type="checkbox" id="every">'+t('Alles selecteren','Select all')+'</label><div class="ownedList">'+rows.map((r,i)=>line(r,i,true)).join('')+'</div><div class="row" id="operations">'+
+ (archived?action('restore',t('Herstellen','Restore'),'primary')+action('delete',t('Definitief verwijderen','Delete permanently'),'ghost danger'):action('disable',t('Uitschakelen','Disable'),'primary')+action('assign',t('Eigenaar wijzigen','Change owner')))+'</div>':'<p>'+t('Geen partituren in deze lijst.','No scores in this list.')+'</p>')+'</div>')
+ $('#ownedBy').onchange=e=>ownership(names[Number(e.target.value)])
+ const checks=[...modal.querySelectorAll('.owned input')]
+ const selected=()=>rows.filter((r,i)=>checks[i].checked)
+ function update(){
+  const n=selected().length
+  $('#every').checked=n===rows.length;$('#every').indeterminate=n>0&&n<rows.length
+  modal.querySelectorAll('#operations button').forEach(b=>b.disabled=!n)
+ }
+ if(checks.length){
+  $('#every').onchange=e=>{checks.forEach(c=>c.checked=e.target.checked);update()}
+  checks.forEach(c=>c.onchange=update);update()
+ }
+ for(let btn of modal.querySelectorAll('[data-operation]'))btn.onclick=()=>{
+  const op=btn.dataset.operation
+  if(op==='active'||op==='archive')return ownership(owner,op==='archive')
+  if(op==='cleanup')return api('inventory',{action:op}).then(()=>ownership(owner,archived))
+  const list=op==='depart'?active:op==='return'?[]:selected()
+  const msg={
+   depart:t('Blokkeer het account, meld de leerkracht af en schakel alle actieve partituren van deze eigenaar uit.','Block this account, sign the teacher out and disable all their active scores.'),
+   return:t('Geef opnieuw toegang tot het account. Uitgeschakelde partituren blijven verborgen.','Allow sign-in again. Disabled scores stay hidden.'),
+   disable:t('Deze partituren en alle bijlagen worden verborgen. Je kunt ze later herstellen.','Hide these scores and all files. You can restore them later.'),
+   restore:t('De partituren worden opnieuw beschikbaar voor de betrokken instrumenten.','Make these scores available again to teachers of the matching instruments.'),
+   assign:t('Dit wijzigt de eigenaar van de partituren en alle bijlagen.','This changes the owner of the scores and all attached files.'),
+   delete:t('Dit wist de partituren en alle bestanden, inclusief opnames. Dit kan niet ongedaan worden gemaakt. Back-ups en eerdere downloads blijven bestaan.','This permanently removes the scores and all files, including recordings. Backups and previous downloads remain.')
+  }
+  const phrase='DELETE '+list.length
+  popup('<h2>'+esc(btn.textContent)+'</h2><form><strong>'+esc(ownerLabel(owner))+'</strong>'+msg[op]+
+    (list.length?'<b>'+list.length+t(' partituren · ',' scores · ')+list.reduce((v,r)=>v+r.files,0)+t(' bestanden',' files')+'</b><div class="ownedList">'+list.map((r,i)=>line(r,i,false)).join('')+'</div>':'')+
+    (op==='assign'?'<select id="target" required>'+ownerOptions(accounts,data.blocked,null)+'</select>':'')+
+    (op==='delete'?'<label>'+t('Typ ','Type ')+phrase+'<input autocomplete="off" required id="phrase" pattern="'+phrase+'"></label>':'')+
+    '<small role="alert"></small><div class="row"><button class="ghost" type="button" id="cancelOp">'+t('Terug','Back')+'</button><button class="primary '+(op==='delete'?'erase':'')+'">'+t('Bevestigen','Confirm')+'</button></div></form>')
+  $('#cancelOp').onclick=()=>ownership(owner,archived)
+  $('dialog form').onsubmit=async e=>{
+   e.preventDefault();const submit=e.target.querySelector('.primary');submit.disabled=true
+   try{
+    const result=await api('inventory',{action:op,owner,selection:list.map(r=>[r.id,r.revision]),target:$('#target')?.value.slice(1),confirm:$('#phrase')?.value})
+    await refresh();render()
+    await ownership(owner,['depart','disable','delete'].includes(op),result.pending?t('Bestanden wachten op verwijdering.','File deletion pending.'):t('Wijzigingen opgeslagen.','Changes saved.'))
+   }catch{e.target.querySelector('small[role=alert]').textContent=t('Controleer de lijst opnieuw. De gegevens kunnen gewijzigd zijn.','Reopen the list and check for changes.')}
+  }
+ }
+}

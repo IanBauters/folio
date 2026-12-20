@@ -27,6 +27,16 @@ jobs:
           docker compose -f compose.yaml config -q
           docker compose -f synology/with-watchtower.yaml config -q
           docker compose -f compose.build.yaml config -q
+      - name: Test the ownership screen with a temporary catalogue
+        run: |
+          npm install --prefix "$RUNNER_TEMP/folio-test" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/folio-test/node_modules"
+          export DATA="$RUNNER_TEMP/folio-catalogue" LOCAL_HTTP=1 ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          python3 app.py &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:8095/me
+          node test_ownership.cjs
   publish:
     needs: verify
     if: github.repository == 'IanBauters/folio' && ((github.event_name == 'release' && !github.event.release.prerelease) || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'))

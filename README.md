@@ -52,8 +52,18 @@ Je ziet meteen de partituren voor jouw instrumenten. Kies eventueel een graad. K
 
 Your library already shows your instruments. Choose a grade or use **Also with** to find a duet. Select **View score** to read, or **Download PDF** to save. Hearts save favourites in this browser. Select your username to sign out.
 
+## Eigendom en archief • Ownership & archive
+
+Only the super admin can manage ownership. Select School or one teacher when uploading. Ownership covers one arrangement and all its PDFs, editable scores and recordings. Keep material with different owners in separate arrangements. Instrument assignments still determine which active arrangements a teacher sees.
+
+**First update:** Existing scores stay active under **Niet toegewezen / Unassigned**. Open **Eigendom en archief / Ownership & archive**, select existing titles and use **Eigenaar wijzigen / Change owner** to assign them in batches. Complete this before processing departures. Back up the entire catalogue first.
+
+**When a teacher leaves:** Select their name under **Leerkrachten / Teachers**, open **Eigendom en vertrek beheren / Manage ownership and departure**, then **Leerkracht vertrekt / Teacher leaving**. Check the titles and confirm. This ends their sessions, blocks sign-in and disables every active arrangement they own. Other owners are unaffected. Previously downloaded files and open copies cannot be recalled.
+
+**Later:** In the disabled tab, select one or more scores to restore or permanently delete. Restoring immediately makes them available to matching instruments again. Reactivating the account is separate. Delete removes catalogue records and attached files from live storage. Enter DELETE followed by the displayed count to confirm. If storage cleanup fails, use Retry file cleanup. Manage backup retention separately. There is no scheduled deletion. Never roll back to a build without ownership enforcement on a live catalogue as it ignores disabled status and blocked accounts.
+
 ## Limits
 
-A single matching part grants access to the whole arrangement, including recordings and editable files. Teachers cannot change shared data. Downloads already made cannot be withdrawn. Uploaded cards use stylised covers. Browser support determines PDF and audio playback. No PDF notation recognition or in-browser notation editing. A failed upload may leave a partial record. There is no deletion, password recovery, account lockout or audit trail. Use this as a staff pilot with non-sensitive test material pending IT review, load tests and backup verification.
+A single matching part grants access to the whole arrangement, including recordings and editable files. Teachers cannot change shared data. Downloads already made cannot be withdrawn. Uploaded cards use stylised covers. Browser support determines PDF and audio playback. No PDF notation recognition or in-browser notation editing. A failed upload may leave a partial record. There is no password recovery, account lockout or audit trail. Use this as a staff pilot with non-sensitive test material pending IT review, load tests and backup verification.
 
 Run `python3 test_access.py` from this folder to check server authorisation without Docker. For a local-only sample server, run `DEMO=1 DATA=./demo-data python3 app.py` and visit http://127.0.0.1:8095. Demo mode bypasses passwords for the built-in admin and teacher. Never enable it on a shared server or use a real data directory.

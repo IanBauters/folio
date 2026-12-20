@@ -5,3 +5,12 @@
 .foot{flex-wrap:wrap;padding:13px 14px;gap:8px;font-size:13px}.foot button,.foot a{gap:5px;color:#00778b}.foot svg{width:16px}.foot button:hover,.foot a:hover{text-decoration:underline}.meta{min-height:119px}.tag{margin-bottom:4px}.list .foot{max-width:45%}select{background-color:white}
 @media(min-width:1051px) and (max-width:1240px){.grid:not(.list){grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:680px){.grid:not(.list){grid-template-columns:1fr}.foot{font-size:14px}.list .foot{display:none}.row h2{font-size:17px}.filters{margin-bottom:18px}}
+.ownedList{max-height:34vh;overflow:auto;border-block:1px solid #dae4e7}
+.owned{display:flex;align-items:center;padding:11px 6px;gap:12px;overflow-wrap:anywhere;line-height:1.55}
+.owned+.owned{border-top:1px solid #edf1f3}
+.owned:has(input):hover,[role=status]{background:#e5f6f5}
+[role=status]{padding:12px;border-radius:10px}
+dialog input[type=checkbox]{width:18px;height:18px;accent-color:#007f93;flex:none}
+.danger,small[role=alert]{color:#a72929}
+.primary.erase{background:#a72929}
+button:disabled{opacity:.45;cursor:default}

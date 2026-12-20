@@ -8,7 +8,82 @@ def db():
  c=sqlite3.connect(D/'catalog.db')
  c.execute('pragma journal_mode=WAL')
  c.executescript('create table if not exists teachers(name text primary key,salt blob,digest blob,instruments text);create table if not exists scores(id integer primary key,info text); create table if not exists files(id integer primary key,score integer,name text,mime text);create table if not exists sessions(token text primary key,user text,expires real);')
+ c.executescript("""
+ create table if not exists ownership(score integer primary key,owner text,hidden integer,revision integer default 0);
+ create table if not exists departed(name text primary key);
+ create table if not exists retired(kind text primary key,high integer);
+ create table if not exists pending_cleanup(id integer primary key);
+ create index if not exists files_by_score on files(score);
+ """)
  return c
+
+def next_id(c,kind):
+ # Never issue an old download URL or favourite ID again after deletion.
+ return max(c.execute('select coalesce(max(id),0) from '+kind).fetchone()[0],
+            (c.execute('select high from retired where kind=?',(kind,)).fetchone() or [0])[0])+1
+
+def cleanup(c):
+ ids=[i for i, in c.execute('select id from pending_cleanup')]
+ if not ids:return 0
+ done=[]
+ for i in ids:
+  try:(D/str(i)).unlink(missing_ok=True)
+  except OSError:continue
+  done.append((i,))
+ with c:c.executemany('delete from pending_cleanup where id=?',done)
+ return len(ids)-len(done)
+
+def departed(c,name):
+ return bool(c.execute('select 1 from departed where name=?',(name,)).fetchone())
+
+def valid_owner(c,name):
+ return name=='' or (isinstance(name,str) and not departed(c,name) and
+                     bool(c.execute('select 1 from teachers where name=?',(name,)).fetchone()))
+
+def inventory(c):
+ return [dict(id=i,title=json.loads(info)['title'],author=json.loads(info)['author'],
+              owner=owner,hidden=hidden,revision=rev,files=count)
+         for i,info,owner,hidden,rev,count in c.execute("""
+         select s.id,s.info,o.owner,o.hidden,coalesce(o.revision,0),
+         (select count(*) from files where score=s.id)
+         from scores s left join ownership o on s.id=o.score order by s.id""")]
+
+def manage(c,a):
+ action=a['action'];owner=a['owner']
+ with c:
+  c.execute('begin immediate')
+  if action in ('depart','return'):
+   if not owner or not c.execute('select 1 from teachers where name=?',(owner,)).fetchone():raise ValueError()
+   if action=='return':
+    c.execute('delete from departed where name=?',(owner,))
+    return dict(count=0)
+   if departed(c,owner):raise ValueError()
+  if action not in ('depart','disable','restore','delete','assign'):raise ValueError()
+  hidden=action in ('restore','delete')
+  chosen={x[0]:x[1] for x in a['selection']}
+  rows=[r for r in inventory(c) if r['owner']==owner and bool(r['hidden'])==hidden
+        and (action=='depart' or r['id'] in chosen)]
+  if chosen!={r['id']:r['revision'] for r in rows} or (not rows and action!='depart'):raise ValueError()
+  if action=='assign' and not valid_owner(c,a['target']):raise ValueError()
+  if action=='depart':
+   c.execute('insert into departed values(?)',(owner,))
+   c.execute('delete from sessions where user=?',(owner,))
+  if action=='delete':
+   if a.get('confirm')!='DELETE '+str(len(rows)):raise ValueError()
+   for kind in ('scores','files'):
+    c.execute('insert or replace into retired values(?,?)',(kind,next_id(c,kind)-1))
+  for r in rows:
+   i=r['id']
+   if action=='delete':
+    c.execute('insert into pending_cleanup select id from files where score=?',(i,))
+    c.execute('delete from files where score=?',(i,))
+    c.execute('delete from ownership where score=?',(i,))
+    c.execute('delete from scores where id=?',(i,))
+   else:
+    c.execute('insert or replace into ownership values(?,?,?,?)',
+      (i,a['target'] if action=='assign' else owner,int(time.time()) if action in ('depart','disable') else None,r['revision']+1))
+ return dict(count=len(rows),pending=cleanup(c) if action=='delete' else 0)
+
 def inspect_score(b):
  if b.startswith(b'PK'):
   z=zipfile.ZipFile(io.BytesIO(b))
@@ -47,6 +122,8 @@ def application(e,start):
    if not ok:return fail('401 Unauthorized')
    token=secrets.token_hex(32)
    with c:
+    c.execute('begin immediate')
+    if departed(c,u):return fail('401 Unauthorized')
     c.execute('delete from sessions where expires<?',(time.time(),))
     c.execute('insert into sessions values(?,?,?)',(token,u,time.time()+28800))
    return reply(True,headers=[('Set-Cookie','folio='+token+'; Path=/; HttpOnly; SameSite=Strict'+('' if demo or os.getenv('LOCAL_HTTP')=='1' else '; Secure'))])
@@ -62,6 +139,14 @@ def application(e,start):
    with c:c.execute('delete from sessions where token=?',(token,))
    return reply(True)
   if post and row[0]!='admin':return fail('403 Forbidden')
+  if p=='/inventory':
+   if u!='admin':return fail('403 Forbidden')
+   if post:
+    a=json.loads(body(2000000))
+    if a['action']=='cleanup':return reply(dict(pending=cleanup(c)))
+    return reply(manage(c,a))
+   return reply(dict(rows=inventory(c),blocked=[x[0] for x in c.execute('select name from departed')],
+                     pending=c.execute('select count(*) from pending_cleanup').fetchone()[0]))
   if p=='/teachers':
    if u!='admin':return fail('403 Forbidden')
    if post:
@@ -77,12 +162,12 @@ def application(e,start):
    return reply({n:json.loads(v) for n,v in c.execute('select name,instruments from teachers order by name')})
   if p=='/scores'  and not post:
    scores=[]
-   for i,info in c.execute('select * from scores order by id desc'):
+   for i,info in c.execute('select s.id,s.info from scores s left join ownership o on o.score=s.id where o.hidden is null order by s.id desc'):
     if not allowed(json.loads(info)):continue
     scores.append(dict(**json.loads(info),id=i,files=list(c.execute('select id,name,mime from files where score=?',(i,)))))
    return reply(scores)
   if p.startswith('/file/') and not post:
-   i=int(p.split('/')[-1]);record=c.execute('select name,mime,info from files join scores on scores.id=files.score where files.id=?',(i,)).fetchone()
+   i=int(p.split('/')[-1]);record=c.execute('select name,mime,info from files join scores on scores.id=files.score left join ownership o on o.score=scores.id where files.id=? and o.hidden is null',(i,)).fetchone()
    if not record or not allowed(json.loads(record[2])):return fail('404 Not Found')
    name,mime=record[:2]
    f=D/str(i);mode='inline' if e['QUERY_STRING']=='view' and mime!='application/octet-stream' else 'attachment'
@@ -91,18 +176,32 @@ def application(e,start):
   if post and p=='/inspect':return reply(inspect_score(body(12000000)))
   if post and p=='/save':
    a=json.loads(body(65536));i=int(a.pop('id',0))
+   owner=a.pop('owner',None);rev=a.pop('revision',None)
    if set(a)!={'title','author','parts'} or not a['title'].strip() or not a['parts'] or not all(isinstance(s,str) for part in a['parts'] for s in part) or not all(len(part)==3 for part in a['parts']):return fail()
    with c:
-    if i:c.execute('update scores set info=? where id=?',(json.dumps(a),i))
-    else:i=c.execute('insert into scores(info) values(?)',(json.dumps(a),)).lastrowid
+    c.execute('begin immediate')
+    if not valid_owner(c,owner):return fail()
+    if i:
+     record=c.execute('select coalesce(o.revision,0) from scores s left join ownership o on o.score=s.id where s.id=? and o.hidden is null',(i,)).fetchone()
+     if not record or rev!=record[0]:return fail('409 Conflict')
+     c.execute('update scores set info=? where id=?',(json.dumps(a),i))
+    else:
+     i=next_id(c,'scores');rev=0
+     c.execute('insert into scores(id,info) values(?,?)',(i,json.dumps(a)))
+    c.execute('insert or replace into ownership values(?,?,null,?)',(i,owner,rev+1))
    return reply(i)
   if post and p.startswith('/upload/'):
    from urllib.parse import unquote
    i=int(p.split('/')[-1]);name=unquote(e['HTTP_X_NAME']);mime=types[name.split('.')[-1].lower()]
    n=int(e['CONTENT_LENGTH'])
-   if not 0<n<=150000000 or not c.execute('select 1 from scores where id=?',(i,)).fetchone():return fail()
+   if not 0<n<=150000000:return fail()
    with c:
-    k=c.execute('insert into files(score,name,mime) values(?,?,?)',(i,name,mime)).lastrowid
+    c.execute('begin immediate')
+    if not c.execute('select 1 from scores s left join ownership o on o.score=s.id where s.id=? and o.hidden is null',(i,)).fetchone():return fail()
+    k=next_id(c,'files')
+    c.execute('insert into files values(?,?,?,?)',(k,i,name,mime))
+    c.execute('insert or ignore into ownership(score) values(?)',(i,))
+    c.execute('update ownership set revision=revision+1 where score=?',(i,))
     with (D/str(k)).open('wb') as f:
      while n:
       b=e['wsgi.input'].read(min(65536,n))

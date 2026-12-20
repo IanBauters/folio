@@ -75,6 +75,8 @@ jobs:
           docker run -d --name folio-test -v folio-check:/data -p 127.0.0.1:8095:8095 -e ADMIN_PASSWORD="$(openssl rand -hex 24)" folio:check
           curl -fsS --retry 20 --retry-all-errors --max-time 5 --retry-delay 2 http://127.0.0.1:8095/ | grep -q Folio
           docker exec folio-test test -f /data/marker
+      - name: Exercise DSM installer against the published home image
+        run: sh synology/test-install.sh
       - name: Save tested image for manual Synology import
         run: |
           docker tag folio:check folio:pilot

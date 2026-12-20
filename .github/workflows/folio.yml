@@ -51,7 +51,7 @@ jobs:
             docker pull "$IMAGE:sha-$GITHUB_SHA"
             docker tag "$IMAGE:sha-$GITHUB_SHA" folio:check
           else
-            docker build --pull --platform linux/amd64 --label org.opencontainers.image.source=https://github.com/IanBauters/folio --label org.opencontainers.image.revision="$GITHUB_SHA" -t folio:check .
+            docker build --provenance=false --pull --platform linux/amd64 --label org.opencontainers.image.source=https://github.com/IanBauters/folio --label org.opencontainers.image.revision="$GITHUB_SHA" -t folio:check .
           fi
       - name: Check startup, persistent storage and Watchtower image availability
         run: |
@@ -65,11 +65,20 @@ jobs:
           docker run -d --name folio-test -v folio-check:/data -p 127.0.0.1:8095:8095 -e ADMIN_PASSWORD="$(openssl rand -hex 24)" folio:check
           curl -fsS --retry 20 --retry-all-errors --max-time 5 --retry-delay 2 http://127.0.0.1:8095/ | grep -q Folio
           docker exec folio-test test -f /data/marker
+      - name: Save tested image for manual Synology import
+        run: |
+          docker tag folio:check folio:pilot
+          docker save -o folio-amd64.tar folio:pilot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Folio-Synology-amd64
+          path: folio-amd64.tar
+          retention-days: 7
       - name: Push image
         run: |
           publish_tag() {
             docker tag folio:check "$IMAGE:$1"
-            docker push "$IMAGE:$1"
+            docker push --platform linux/amd64 "$IMAGE:$1"
           }
           if [[ "$GITHUB_EVENT_NAME" == release ]]; then
             publish_tag "$GITHUB_REF_NAME"
